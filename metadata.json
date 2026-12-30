@@ -1,0 +1,6 @@
+{
+  "name": "Запись звонков",
+  "description": "Приложение для настройки записи разговоров, выбора отдельных номеров, автоматического режима при звонке и удобного просмотра записей.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

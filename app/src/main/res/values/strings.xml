@@ -1,0 +1,111 @@
+<resources>
+    <string name="app_name">Запись звонков</string>
+
+    <!-- Navigation -->
+    <string name="nav_recordings">Записи</string>
+    <string name="nav_rules">Номера</string>
+    <string name="nav_auto">Авто</string>
+    <string name="nav_settings">Настройки</string>
+
+    <!-- Recordings Screen -->
+    <string name="recordings_screen_title">Запись звонков</string>
+    <string name="recordings_search_hint">Поиск по имени, номеру или заметке</string>
+    <string name="recordings_empty_title">Пока нет записей</string>
+    <string name="recordings_empty_subtitle">Нажмите «Начать запись» выше или включите автоуведомление при входящем звонке.</string>
+    <string name="recordings_filtered_empty_title">Ничего не найдено</string>
+    <string name="recordings_filtered_empty_subtitle">Попробуйте изменить фильтр или поисковый запрос.</string>
+    <string name="action_start_recording">Начать запись</string>
+    <string name="action_stop_recording">Остановить</string>
+    <string name="action_pause_recording">Пауза</string>
+    <string name="action_resume_recording">Продолжить</string>
+    <string name="status_recording_live">Идёт запись</string>
+    <string name="status_recording_paused">На паузе</string>
+    <string name="status_ready">Готово к записи</string>
+
+    <!-- Filters -->
+    <string name="filter_all">Все</string>
+    <string name="filter_incoming">Входящие</string>
+    <string name="filter_outgoing">Исходящие</string>
+    <string name="filter_manual">Вручную</string>
+    <string name="filter_favorites">Избранное</string>
+
+    <!-- Recording Mode Labels -->
+    <string name="mode_all_short">Все номера</string>
+    <string name="mode_selected_short">Выбранные</string>
+    <string name="mode_exclude_short">Кроме искл.</string>
+    <string name="mode_off_short">Вручную</string>
+
+    <!-- Rules Screen -->
+    <string name="rules_screen_title">Правила номеров</string>
+    <string name="rules_tab_whitelist">Записывать</string>
+    <string name="rules_tab_blacklist">Исключения</string>
+    <string name="rules_pick_contact">Из контактов</string>
+    <string name="rules_add_manual">Добавить номер</string>
+    <string name="rules_empty_whitelist_title">Список номеров пуст</string>
+    <string name="rules_empty_whitelist_subtitle">Добавьте важные контакты из телефонной книги или введите номер вручную.</string>
+    <string name="rules_empty_blacklist_title">Нет исключений</string>
+    <string name="rules_empty_blacklist_subtitle">Добавьте номера, которые не нужно записывать в автоматическом режиме.</string>
+    <string name="rules_search_hint">Поиск контакта или номера</string>
+
+    <!-- Auto Mode Screen -->
+    <string name="auto_screen_title">Автозапуск и режим</string>
+    <string name="auto_master_title">Автозапуск при звонке</string>
+    <string name="auto_master_subtitle">Отслеживает входящий или исходящий звонок и мгновенно показывает уведомление для запуска записи в одно касание.</string>
+    <string name="auto_mode_section_title">Кого записывать автоматически</string>
+    <string name="auto_permissions_title">Готовность системы</string>
+    <string name="auto_last_event_title">Последнее событие звонка</string>
+    <string name="auto_last_event_none">События ещё не зафиксированы</string>
+    <string name="auto_privacy_title">Приватность и соответствие Google Play</string>
+    <string name="auto_privacy_body">Приложение не запрашивает журнал звонков (READ_CALL_LOG), не использует Accessibility Service и не отправляет аудио в интернет. Все записи хранятся локально на устройстве. Из-за ограничений Android 10+ при входящем звонке открывается приоритетное уведомление для безопасного запуска записи.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_screen_title">Настройки</string>
+    <string name="settings_audio_section">Качество и формат аудио</string>
+    <string name="settings_behavior_section">Поведение</string>
+    <string name="settings_storage_section">Хранилище</string>
+    <string name="settings_appearance_section">Оформление</string>
+    <string name="settings_about_section">О приложении</string>
+
+    <!-- Notifications -->
+    <string name="channel_recording_name">Активная запись</string>
+    <string name="channel_recording_desc">Уведомление во время активной аудиозаписи разговора</string>
+    <string name="channel_call_alert_name">Оповещения о звонках</string>
+    <string name="channel_call_alert_desc">Быстрый запуск приложения и записи при поступлении звонка</string>
+    <string name="notif_incoming_call_title">Входящий звонок</string>
+    <string name="notif_offhook_call_title">Идёт телефонный разговор</string>
+    <string name="notif_call_action_open_record">Открыть и записать</string>
+    <string name="notif_call_text_all">Режим «Все номера» — нажмите, чтобы открыть и начать запись.</string>
+    <string name="notif_call_text_selected">Режим «Выбранные номера» — нажмите для запуска записи.</string>
+    <string name="notif_call_text_exclude">Режим «Кроме исключений» — нажмите для запуска записи.</string>
+    <string name="notif_recording_title">Идёт запись разговора</string>
+    <string name="notif_recording_paused_title">Запись на паузе</string>
+    <string name="notif_recording_stop">Стоп</string>
+    <string name="notif_recording_pause">Пауза</string>
+    <string name="notif_recording_resume">Продолжить</string>
+
+    <!-- Actions & Accessibility -->
+    <string name="cd_play">Воспроизвести запись</string>
+    <string name="cd_pause">Приостановить воспроизведение</string>
+    <string name="cd_favorite">Добавить в избранное</string>
+    <string name="cd_unfavorite">Убрать из избранного</string>
+    <string name="cd_share">Поделиться записью</string>
+    <string name="cd_delete">Удалить запись</string>
+    <string name="cd_call">Позвонить</string>
+    <string name="cd_edit">Редактировать</string>
+    <string name="cd_close">Закрыть</string>
+    <string name="cd_clear_search">Очистить поиск</string>
+    <string name="cd_search">Поиск</string>
+    <string name="cd_record_for_contact">Записать с этим контактом</string>
+    <string name="cd_empty_recordings">Иллюстрация пустого списка записей</string>
+    <string name="cd_empty_rules">Иллюстрация пустого списка правил</string>
+    <string name="cd_hero_wave">Декоративная звуковая волна</string>
+
+    <string name="unknown_number">Неизвестный номер</string>
+    <string name="dialog_cancel">Отмена</string>
+    <string name="dialog_save">Сохранить</string>
+    <string name="dialog_delete">Удалить</string>
+    <string name="dialog_confirm_delete_title">Удалить запись?</string>
+    <string name="dialog_confirm_delete_body">Аудиофайл и запись будут удалены с устройства без возможности восстановления.</string>
+    <string name="dialog_clear_all_title">Очистить все записи?</string>
+    <string name="dialog_clear_all_body">Все локальные аудиофайлы и метаданные будут удалены навсегда.</string>
+</resources>
