@@ -57,9 +57,10 @@ jobs:
             cp .env.example .env
           fi
           if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 --decode debug.keystore.base64 > debug.keystore
+            if [ -f debug.keystore.base64 ] && tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore && [ -s debug.keystore ]; then
+              echo "Restored debug.keystore from debug.keystore.base64"
             else
+              rm -f debug.keystore
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storepass android \
