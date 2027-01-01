@@ -18,6 +18,7 @@ import com.example.data.model.CallDirection
 import com.example.data.model.RecordingMode
 import com.example.di.NotificationChannels
 import com.example.service.CallRecordingService
+import com.example.util.CallBlockEvaluator
 import com.example.util.CallIdentityResolver
 import com.example.util.CallRuleEvaluator
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +68,18 @@ class CallStateReceiver : BroadcastReceiver() {
                 }
 
                 val identity = CallIdentityResolver.resolve(app, settings)
+                val blocked = app.container.blockedCallerRepository.getEnabledOnce()
+                val shouldBlock = CallBlockEvaluator.shouldBlock(
+                    blockingEnabled = settings.callBlockingEnabled,
+                    phoneNumber = identity.phoneNumber,
+                    callerNames = identity.callerNames(),
+                    blocked = blocked
+                )
+                if (shouldBlock && normalizedState == "RINGING") {
+                    notificationManager?.cancel(NotificationChannels.CALL_ALERT_NOTIFICATION_ID)
+                    return@launch
+                }
+
                 val rules = app.container.phoneRuleRepository.getAllOnce()
                 val shouldRecord = CallRuleEvaluator.shouldAutoRecord(
                     consentAccepted = settings.consentAccepted,

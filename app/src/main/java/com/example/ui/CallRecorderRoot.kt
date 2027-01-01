@@ -95,6 +95,7 @@ fun CallRecorderRoot(
     var currentTab by remember { mutableStateOf(AppDestination.RECORDINGS) }
     var activePlayerRecordingId by remember { mutableStateOf<Long?>(null) }
     var pendingRuleTypeForPicker by remember { mutableStateOf(RuleType.WHITELIST) }
+    var pendingBlockedContactPick by remember { mutableStateOf(false) }
     var startRecordAfterPermission by remember { mutableStateOf(false) }
     var requestedStartupPermissions by remember { mutableStateOf(false) }
 
@@ -124,9 +125,14 @@ fun CallRecorderRoot(
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = result.data?.data
             if (uri != null) {
-                viewModel.handlePickedContact(context, uri, pendingRuleTypeForPicker)
+                if (pendingBlockedContactPick) {
+                    viewModel.handlePickedBlockedContact(context, uri)
+                } else {
+                    viewModel.handlePickedContact(context, uri, pendingRuleTypeForPicker)
+                }
             }
         }
+        pendingBlockedContactPick = false
     }
 
     val screeningRoleLauncher = rememberLauncherForActivityResult(
@@ -212,7 +218,16 @@ fun CallRecorderRoot(
     }
 
     val openContactPicker: (RuleType) -> Unit = { ruleType ->
+        pendingBlockedContactPick = false
         pendingRuleTypeForPicker = ruleType
+        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        runCatching {
+            contactPickerLauncher.launch(intent)
+        }
+    }
+
+    val openBlockedContactPicker: () -> Unit = {
+        pendingBlockedContactPick = true
         val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
         runCatching {
             contactPickerLauncher.launch(intent)
@@ -307,10 +322,22 @@ fun CallRecorderRoot(
                             state = state,
                             onSearchChange = viewModel::setRulesSearchQuery,
                             onPickContact = openContactPicker,
+                            onPickBlockedContact = openBlockedContactPicker,
                             onAddRule = viewModel::addOrUpdateRule,
                             onUpdateRule = viewModel::updateRule,
                             onToggleRule = viewModel::toggleRuleEnabled,
                             onDeleteRule = viewModel::deleteRule,
+                            onAddBlocked = viewModel::addBlockedCaller,
+                            onUpdateBlocked = viewModel::updateBlockedCaller,
+                            onToggleBlocked = viewModel::toggleBlockedCaller,
+                            onDeleteBlocked = viewModel::deleteBlockedCaller,
+                            onToggleBlockingEnabled = { enabled ->
+                                viewModel.setCallBlockingEnabled(enabled)
+                                if (enabled && !state.permissionStatus.hasCallScreeningRole) {
+                                    requestScreeningRole()
+                                }
+                            },
+                            onRequestScreeningRole = requestScreeningRole,
                             onCallNumber = { phone -> viewModel.dialNumber(context, phone) },
                             onRecordForContact = { name, phone ->
                                 viewModel.setPendingTarget(name, phone, CallDirection.OUTGOING)

@@ -193,5 +193,6 @@ data class AppSettings(
     val consentAccepted: Boolean = false,
     val lastScreenedNumber: String = "",
     val lastScreenedName: String = "",
-    val lastScreenedCallTimeMillis: Long = 0L
+    val lastScreenedCallTimeMillis: Long = 0L,
+    val callBlockingEnabled: Boolean = true
 )

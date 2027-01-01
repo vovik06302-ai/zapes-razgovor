@@ -37,15 +37,24 @@
 
     <!-- Rules Screen -->
     <string name="rules_screen_title">Правила номеров</string>
-    <string name="rules_tab_whitelist">Записывать</string>
-    <string name="rules_tab_blacklist">Исключения</string>
+    <string name="rules_tab_whitelist">Запись</string>
+    <string name="rules_tab_blacklist">Искл.</string>
+    <string name="rules_tab_block">Блок</string>
     <string name="rules_pick_contact">Из контактов</string>
     <string name="rules_add_manual">Добавить номер</string>
+    <string name="rules_add_block">Добавить</string>
     <string name="rules_empty_whitelist_title">Список номеров пуст</string>
     <string name="rules_empty_whitelist_subtitle">Добавьте важные контакты из телефонной книги или введите номер вручную.</string>
     <string name="rules_empty_blacklist_title">Нет исключений</string>
     <string name="rules_empty_blacklist_subtitle">Добавьте номера, которые не нужно записывать в автоматическом режиме.</string>
+    <string name="rules_empty_block_title">Список блокировки пуст</string>
+    <string name="rules_empty_block_subtitle">Добавьте номер, имя контакта или название компании. Входящий вызов будет отклонён, если совпадёт номер или название.</string>
     <string name="rules_search_hint">Поиск контакта или номера</string>
+    <string name="rules_block_search_hint">Поиск по номеру, имени или компании</string>
+    <string name="block_master_title">Блокировка входящих</string>
+    <string name="block_master_subtitle">Отклоняет звонки из списка по номеру или названию компании. Нужна роль фильтрации звонков.</string>
+    <string name="block_role_needed">Чтобы блокировать вызовы, выдайте приложению роль фильтрации звонков.</string>
+    <string name="block_role_action">Выдать роль</string>
 
     <!-- Auto Mode Screen -->
     <string name="auto_screen_title">Автозапуск и режим</string>

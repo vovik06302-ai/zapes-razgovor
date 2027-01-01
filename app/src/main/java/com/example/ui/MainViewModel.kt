@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.CallRecorderApp
+import com.example.data.local.BlockedCallerEntity
 import com.example.data.local.PhoneRuleEntity
 import com.example.data.local.RecordingEntity
 import com.example.data.model.AppSettings
@@ -27,6 +28,7 @@ import com.example.di.AppContainer
 import com.example.service.CallRecordingService
 import com.example.service.LiveRecordingState
 import com.example.service.PlaybackUiState
+import com.example.util.CallIdentityResolver
 import com.example.util.PermissionStatus
 import com.example.util.PermissionUtils
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,6 +46,7 @@ data class MainUiState(
     val filteredRecordings: List<RecordingEntity> = emptyList(),
     val totalDurationMillis: Long = 0L,
     val rules: List<PhoneRuleEntity> = emptyList(),
+    val blockedCallers: List<BlockedCallerEntity> = emptyList(),
     val settings: AppSettings = AppSettings(),
     val liveRecording: LiveRecordingState = LiveRecordingState(),
     val playback: PlaybackUiState = PlaybackUiState(),
@@ -76,8 +79,11 @@ class MainViewModel(
         combine(
             container.recordingRepository.allRecordings,
             container.phoneRuleRepository.allRules,
+            container.blockedCallerRepository.allBlocked,
             container.settingsRepository.settingsFlow
-        ) { recs, rules, settings -> Triple(recs, rules, settings) },
+        ) { recs, rules, blocked, settings ->
+            CoreBundle(recs, rules, blocked, settings)
+        },
         combine(
             container.recordingStateHolder.state,
             container.audioPlayerManager.state,
@@ -93,7 +99,10 @@ class MainViewModel(
             FilterBundle(q, f, rq, bytes, pending)
         }
     ) { core, runtime, bundle ->
-        val (recordings, rules, settings) = core
+        val recordings = core.recordings
+        val rules = core.rules
+        val blockedCallers = core.blockedCallers
+        val settings = core.settings
         val (live, playback, perms) = runtime
 
         val filtered = recordings.filter { rec ->
@@ -117,6 +126,7 @@ class MainViewModel(
             filteredRecordings = filtered,
             totalDurationMillis = recordings.sumOf { it.durationMillis },
             rules = rules,
+            blockedCallers = blockedCallers,
             settings = settings,
             liveRecording = live,
             playback = playback,
@@ -332,31 +342,106 @@ class MainViewModel(
         }
     }
 
+    fun setCallBlockingEnabled(enabled: Boolean) {
+        viewModelScope.launch { container.settingsRepository.setCallBlockingEnabled(enabled) }
+    }
+
+    fun addBlockedCaller(
+        displayName: String,
+        phoneNumber: String,
+        matchByName: Boolean,
+        note: String = ""
+    ) {
+        if (phoneNumber.isBlank() && displayName.isBlank()) {
+            _snackbarEvents.tryEmit("Укажите номер или название компании")
+            return
+        }
+        viewModelScope.launch {
+            container.blockedCallerRepository.addOrUpdate(displayName, phoneNumber, matchByName, note)
+            _snackbarEvents.tryEmit("Добавлено в список блокировки")
+        }
+    }
+
+    fun updateBlockedCaller(rule: BlockedCallerEntity) {
+        if (rule.phoneNumber.isBlank() && rule.displayName.isBlank()) {
+            _snackbarEvents.tryEmit("Укажите номер или название компании")
+            return
+        }
+        viewModelScope.launch {
+            container.blockedCallerRepository.update(rule)
+            _snackbarEvents.tryEmit("Правило блокировки обновлено")
+        }
+    }
+
+    fun toggleBlockedCaller(id: Long, enabled: Boolean) {
+        viewModelScope.launch {
+            container.blockedCallerRepository.toggleEnabled(id, enabled)
+        }
+    }
+
+    fun deleteBlockedCaller(id: Long) {
+        viewModelScope.launch {
+            container.blockedCallerRepository.delete(id)
+            _snackbarEvents.tryEmit("Удалено из списка блокировки")
+        }
+    }
+
     fun handlePickedContact(context: Context, uri: Uri, ruleType: RuleType) {
         viewModelScope.launch {
             runCatching {
-                val projection = arrayOf(
-                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                    ContactsContract.CommonDataKinds.Phone.NUMBER
-                )
-                context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                        val phoneIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                        val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
-                        val phone = if (phoneIdx >= 0) cursor.getString(phoneIdx).orEmpty() else ""
-                        if (phone.isNotBlank()) {
-                            container.phoneRuleRepository.addOrUpdateRule(name, phone, ruleType)
-                            _snackbarEvents.tryEmit("Контакт «${name.ifBlank { phone }}» добавлен")
-                        } else {
-                            _snackbarEvents.tryEmit("У выбранного контакта не найден номер телефона")
-                        }
-                    }
+                val picked = readPickedContact(context, uri)
+                if (picked.phone.isNotBlank()) {
+                    container.phoneRuleRepository.addOrUpdateRule(picked.name, picked.phone, ruleType)
+                    _snackbarEvents.tryEmit("Контакт «${picked.label}» добавлен")
+                } else {
+                    _snackbarEvents.tryEmit("У выбранного контакта не найден номер телефона")
                 }
             }.onFailure {
                 _snackbarEvents.tryEmit("Не удалось прочитать контакт")
             }
         }
+    }
+
+    fun handlePickedBlockedContact(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            runCatching {
+                val picked = readPickedContact(context, uri)
+                val blockName = picked.company.ifBlank { picked.name }
+                if (picked.phone.isBlank() && blockName.isBlank()) {
+                    _snackbarEvents.tryEmit("У выбранного контакта нет номера и названия")
+                    return@runCatching
+                }
+                container.blockedCallerRepository.addOrUpdate(
+                    displayName = blockName,
+                    phoneNumber = picked.phone,
+                    matchByName = blockName.isNotBlank()
+                )
+                _snackbarEvents.tryEmit("«${blockName.ifBlank { picked.phone }}» добавлен в блокировку")
+            }.onFailure {
+                _snackbarEvents.tryEmit("Не удалось прочитать контакт")
+            }
+        }
+    }
+
+    private fun readPickedContact(context: Context, uri: Uri): PickedContact {
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.CONTACT_ID
+        )
+        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val phoneIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                val phone = if (phoneIdx >= 0) cursor.getString(phoneIdx).orEmpty() else ""
+                val contactId = if (idIdx >= 0) cursor.getString(idIdx).orEmpty() else ""
+                val company = CallIdentityResolver.lookupCompanyName(context, contactId)
+                return PickedContact(name = name, phone = phone, company = company)
+            }
+        }
+        return PickedContact()
     }
 
     fun shareRecording(context: Context, recording: RecordingEntity) {
@@ -464,6 +549,21 @@ class MainViewModel(
                 "Активный разговор — нажмите «Начать запись»"
             }
         )
+    }
+
+    private data class CoreBundle(
+        val recordings: List<RecordingEntity>,
+        val rules: List<PhoneRuleEntity>,
+        val blockedCallers: List<BlockedCallerEntity>,
+        val settings: AppSettings
+    )
+
+    private data class PickedContact(
+        val name: String = "",
+        val phone: String = "",
+        val company: String = ""
+    ) {
+        val label: String get() = name.ifBlank { phone }
     }
 
     private data class FilterBundle(

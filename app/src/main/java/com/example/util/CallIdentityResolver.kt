@@ -10,8 +10,14 @@ import com.example.data.model.AppSettings
 
 data class CallIdentity(
     val phoneNumber: String = "",
-    val contactName: String = ""
-)
+    val contactName: String = "",
+    val companyName: String = ""
+) {
+    fun callerNames(): List<String> = listOf(contactName, companyName)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+}
 
 object CallIdentityResolver {
     private const val RECENT_WINDOW_MS = 2 * 60 * 1000L
@@ -20,10 +26,30 @@ object CallIdentityResolver {
         val screened = recentScreenedIdentity(settings)
         val fromLog = if (screened.phoneNumber.isBlank()) latestCallLogIdentity(context) else CallIdentity()
         val number = screened.phoneNumber.ifBlank { fromLog.phoneNumber }
+        val lookedUp = lookupCallerLabels(context, number)
         val name = screened.contactName
             .ifBlank { fromLog.contactName }
-            .ifBlank { lookupContactName(context, number) }
-        return CallIdentity(phoneNumber = number, contactName = name)
+            .ifBlank { lookedUp.contactName }
+        val company = lookedUp.companyName.ifBlank { fromLog.companyName }
+        return CallIdentity(phoneNumber = number, contactName = name, companyName = company)
+    }
+
+    fun lookupCallerLabels(
+        context: Context,
+        phoneNumber: String,
+        callerDisplayName: String = ""
+    ): CallIdentity {
+        val contact = lookupContactDetails(context, phoneNumber)
+        val display = callerDisplayName.trim()
+        val name = contact.contactName.ifBlank { display }
+        val company = contact.companyName.ifBlank {
+            if (display.isNotBlank() && !display.equals(name, ignoreCase = true)) display else ""
+        }
+        return CallIdentity(
+            phoneNumber = phoneNumber,
+            contactName = name,
+            companyName = company
+        )
     }
 
     private fun recentScreenedIdentity(settings: AppSettings): CallIdentity {
@@ -69,21 +95,59 @@ object CallIdentityResolver {
     }
 
     fun lookupContactName(context: Context, phoneNumber: String): String {
-        if (phoneNumber.isBlank()) return ""
+        return lookupContactDetails(context, phoneNumber).contactName
+    }
+
+    fun lookupContactDetails(context: Context, phoneNumber: String): CallIdentity {
+        if (phoneNumber.isBlank()) return CallIdentity()
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return CallIdentity(phoneNumber = phoneNumber)
+        }
+        return runCatching {
+            val uri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon()
+                .appendPath(phoneNumber)
+                .build()
+            var contactId = ""
+            var displayName = ""
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    ContactsContract.PhoneLookup.DISPLAY_NAME,
+                    ContactsContract.PhoneLookup.CONTACT_ID
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    displayName = cursor.getString(0).orEmpty()
+                    contactId = cursor.getString(1).orEmpty()
+                }
+            }
+            val company = if (contactId.isNotBlank()) lookupCompanyName(context, contactId) else ""
+            CallIdentity(
+                phoneNumber = phoneNumber,
+                contactName = displayName,
+                companyName = company
+            )
+        }.getOrDefault(CallIdentity(phoneNumber = phoneNumber))
+    }
+
+    fun lookupCompanyName(context: Context, contactId: String): String {
+        if (contactId.isBlank()) return ""
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             return ""
         }
         return runCatching {
-            val uri = ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon()
-                .appendPath(phoneNumber)
-                .build()
             context.contentResolver.query(
-                uri,
-                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
-                null,
-                null,
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Organization.COMPANY),
+                "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(contactId, ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE),
                 null
             )?.use { cursor ->
                 if (cursor.moveToFirst()) {

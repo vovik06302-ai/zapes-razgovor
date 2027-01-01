@@ -283,7 +283,7 @@ fun AutoModeScreen(
                         PermissionRowItem(
                             icon = Icons.Rounded.Contacts,
                             title = "Контакты (READ_CONTACTS)",
-                            subtitle = "Подставляет имя контакта в запись",
+                            subtitle = "Подставляет имя и компанию, нужны для блокировки по названию",
                             granted = state.permissionStatus.hasContacts,
                             onRequest = { onRequestPermission(Manifest.permission.READ_CONTACTS) }
                         )
@@ -291,7 +291,7 @@ fun AutoModeScreen(
                         PermissionRowItem(
                             icon = Icons.Rounded.Call,
                             title = "Роль фильтрации звонков",
-                            subtitle = "Помогает получить номер входящего вызова",
+                            subtitle = "Нужна, чтобы узнать номер и блокировать входящие вызовы",
                             granted = state.permissionStatus.hasCallScreeningRole,
                             onRequest = onRequestScreeningRole
                         )

@@ -46,6 +46,7 @@ class SettingsRepository(private val context: Context) {
         val LAST_SCREENED_NUMBER = stringPreferencesKey("last_screened_number")
         val LAST_SCREENED_NAME = stringPreferencesKey("last_screened_name")
         val LAST_SCREENED_TIME = longPreferencesKey("last_screened_time")
+        val CALL_BLOCKING_ENABLED = booleanPreferencesKey("call_blocking_enabled")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data
@@ -73,7 +74,8 @@ class SettingsRepository(private val context: Context) {
                 consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false,
                 lastScreenedNumber = prefs[Keys.LAST_SCREENED_NUMBER].orEmpty(),
                 lastScreenedName = prefs[Keys.LAST_SCREENED_NAME].orEmpty(),
-                lastScreenedCallTimeMillis = prefs[Keys.LAST_SCREENED_TIME] ?: 0L
+                lastScreenedCallTimeMillis = prefs[Keys.LAST_SCREENED_TIME] ?: 0L,
+                callBlockingEnabled = prefs[Keys.CALL_BLOCKING_ENABLED] ?: true
             )
         }
 
@@ -128,6 +130,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setConsentAccepted(accepted: Boolean) {
         context.settingsDataStore.edit { it[Keys.CONSENT_ACCEPTED] = accepted }
+    }
+
+    suspend fun setCallBlockingEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.CALL_BLOCKING_ENABLED] = enabled }
     }
 
     suspend fun recordScreenedCall(

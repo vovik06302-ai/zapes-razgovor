@@ -28,6 +28,22 @@ object FormatUtils {
         return left.takeLast(compareLen) == right.takeLast(compareLen)
     }
 
+    fun normalizeCallerName(raw: String): String {
+        return raw.trim()
+            .lowercase(russianLocale)
+            .replace(Regex("[\"«»„“”]"), "")
+            .replace(Regex("\\s+"), " ")
+    }
+
+    fun namesMatch(ruleName: String, incomingName: String): Boolean {
+        val rule = normalizeCallerName(ruleName)
+        val incoming = normalizeCallerName(incomingName)
+        if (rule.isEmpty() || incoming.isEmpty()) return false
+        if (rule == incoming) return true
+        if (rule.length < 3) return false
+        return incoming.contains(rule)
+    }
+
     fun formatDisplayDateTime(timestampMillis: Long): String {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply { timeInMillis = timestampMillis }

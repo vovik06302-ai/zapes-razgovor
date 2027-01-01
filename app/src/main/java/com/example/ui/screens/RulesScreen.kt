@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -67,42 +68,67 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.local.BlockedCallerEntity
 import com.example.data.local.PhoneRuleEntity
 import com.example.data.model.RuleType
 import com.example.ui.MainUiState
 import com.example.ui.components.ContactInitialsAvatar
 import com.example.ui.theme.JetBrainsMonoFontFamily
 
+private enum class RulesTab { WHITELIST, BLACKLIST, BLOCK }
+
 @Composable
 fun RulesScreen(
     state: MainUiState,
     onSearchChange: (String) -> Unit,
     onPickContact: (RuleType) -> Unit,
+    onPickBlockedContact: () -> Unit,
     onAddRule: (name: String, phone: String, ruleType: RuleType, note: String) -> Unit,
     onUpdateRule: (PhoneRuleEntity) -> Unit,
     onToggleRule: (Long, Boolean) -> Unit,
     onDeleteRule: (Long) -> Unit,
+    onAddBlocked: (name: String, phone: String, matchByName: Boolean, note: String) -> Unit,
+    onUpdateBlocked: (BlockedCallerEntity) -> Unit,
+    onToggleBlocked: (Long, Boolean) -> Unit,
+    onDeleteBlocked: (Long) -> Unit,
+    onToggleBlockingEnabled: (Boolean) -> Unit,
+    onRequestScreeningRole: () -> Unit,
     onCallNumber: (String) -> Unit,
     onRecordForContact: (name: String, phone: String) -> Unit,
     onNavigateToAuto: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedTab by remember { mutableStateOf(RuleType.WHITELIST) }
+    var selectedTab by remember { mutableStateOf(RulesTab.WHITELIST) }
     var showAddDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<PhoneRuleEntity?>(null) }
+    var editingBlocked by remember { mutableStateOf<BlockedCallerEntity?>(null) }
 
     val whitelistCount = state.rules.count { it.ruleType == RuleType.WHITELIST.name }
     val blacklistCount = state.rules.count { it.ruleType == RuleType.BLACKLIST.name }
+    val blockedCount = state.blockedCallers.size
+    val selectedRuleType = if (selectedTab == RulesTab.BLACKLIST) RuleType.BLACKLIST else RuleType.WHITELIST
+    val isBlockTab = selectedTab == RulesTab.BLOCK
 
     val filteredRules = remember(state.rules, selectedTab, state.rulesSearchQuery) {
         val q = state.rulesSearchQuery.trim().lowercase()
+        val typeName = if (selectedTab == RulesTab.BLACKLIST) RuleType.BLACKLIST.name else RuleType.WHITELIST.name
         state.rules.filter { rule ->
-            rule.ruleType == selectedTab.name && (
+            rule.ruleType == typeName && (
                 q.isEmpty() ||
                     rule.contactName.lowercase().contains(q) ||
                     rule.phoneNumber.lowercase().contains(q) ||
                     rule.note.lowercase().contains(q)
                 )
+        }
+    }
+
+    val filteredBlocked = remember(state.blockedCallers, state.rulesSearchQuery) {
+        val q = state.rulesSearchQuery.trim().lowercase()
+        state.blockedCallers.filter { rule ->
+            q.isEmpty() ||
+                rule.displayName.lowercase().contains(q) ||
+                rule.phoneNumber.lowercase().contains(q) ||
+                rule.note.lowercase().contains(q)
         }
     }
 
@@ -122,51 +148,92 @@ fun RulesScreen(
                 )
             }
 
-            // Active mode banner
-            item(key = "mode_banner") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onNavigateToAuto() }
-                        .testTag("rules_mode_banner")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            if (!isBlockTab) {
+                item(key = "mode_banner") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { onNavigateToAuto() }
+                            .testTag("rules_mode_banner")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoMode,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Режим: ${state.settings.recordingMode.titleRu}",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoMode,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
                             )
-                            Text(
-                                text = "Нажмите, чтобы изменить правило автозаписи",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Режим: ${state.settings.recordingMode.titleRu}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Нажмите, чтобы изменить правило автозаписи",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                item(key = "block_master") {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.block_master_title),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.block_master_subtitle),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                Switch(
+                                    checked = state.settings.callBlockingEnabled,
+                                    onCheckedChange = onToggleBlockingEnabled,
+                                    modifier = Modifier.testTag("block_master_switch")
+                                )
+                            }
+                            if (!state.permissionStatus.hasCallScreeningRole) {
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = stringResource(R.string.block_role_needed),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                TextButton(onClick = onRequestScreeningRole) {
+                                    Text(stringResource(R.string.block_role_action))
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Segmented Tabs
             item(key = "segmented_tabs") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
-                        selected = selectedTab == RuleType.WHITELIST,
-                        onClick = { selectedTab = RuleType.WHITELIST },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        selected = selectedTab == RulesTab.WHITELIST,
+                        onClick = { selectedTab = RulesTab.WHITELIST },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                         icon = {
                             Icon(
                                 imageVector = Icons.Rounded.VerifiedUser,
@@ -179,9 +246,9 @@ fun RulesScreen(
                         Text("${stringResource(R.string.rules_tab_whitelist)} ($whitelistCount)", maxLines = 1)
                     }
                     SegmentedButton(
-                        selected = selectedTab == RuleType.BLACKLIST,
-                        onClick = { selectedTab = RuleType.BLACKLIST },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        selected = selectedTab == RulesTab.BLACKLIST,
+                        onClick = { selectedTab = RulesTab.BLACKLIST },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                         icon = {
                             Icon(
                                 imageVector = Icons.Rounded.Block,
@@ -193,17 +260,33 @@ fun RulesScreen(
                     ) {
                         Text("${stringResource(R.string.rules_tab_blacklist)} ($blacklistCount)", maxLines = 1)
                     }
+                    SegmentedButton(
+                        selected = selectedTab == RulesTab.BLOCK,
+                        onClick = { selectedTab = RulesTab.BLOCK },
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Block,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        modifier = Modifier.testTag("rules_tab_block")
+                    ) {
+                        Text("${stringResource(R.string.rules_tab_block)} ($blockedCount)", maxLines = 1)
+                    }
                 }
             }
 
-            // Add actions
             item(key = "add_actions") {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
-                        onClick = { onPickContact(selectedTab) },
+                        onClick = {
+                            if (isBlockTab) onPickBlockedContact() else onPickContact(selectedRuleType)
+                        },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -224,18 +307,33 @@ fun RulesScreen(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.rules_add_manual), maxLines = 1)
+                        Text(
+                            stringResource(
+                                if (isBlockTab) R.string.rules_add_block else R.string.rules_add_manual
+                            ),
+                            maxLines = 1
+                        )
                     }
                 }
             }
 
-            // Search bar when there are rules in current tab
-            if (state.rules.any { it.ruleType == selectedTab.name }) {
+            val hasItemsInTab = if (isBlockTab) {
+                state.blockedCallers.isNotEmpty()
+            } else {
+                state.rules.any { it.ruleType == selectedRuleType.name }
+            }
+            if (hasItemsInTab) {
                 item(key = "rules_search") {
                     OutlinedTextField(
                         value = state.rulesSearchQuery,
                         onValueChange = onSearchChange,
-                        placeholder = { Text(stringResource(R.string.rules_search_hint)) },
+                        placeholder = {
+                            Text(
+                                stringResource(
+                                    if (isBlockTab) R.string.rules_block_search_hint else R.string.rules_search_hint
+                                )
+                            )
+                        },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (state.rulesSearchQuery.isNotEmpty()) {
@@ -257,7 +355,8 @@ fun RulesScreen(
                 }
             }
 
-            if (filteredRules.isEmpty()) {
+            val listEmpty = if (isBlockTab) filteredBlocked.isEmpty() else filteredRules.isEmpty()
+            if (listEmpty) {
                 item(key = "empty_rules") {
                     val previewPainter = if (LocalInspectionMode.current) {
                         painterResource(R.drawable.img_empty_rules)
@@ -284,10 +383,10 @@ fun RulesScreen(
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = stringResource(
-                                if (selectedTab == RuleType.WHITELIST) {
-                                    R.string.rules_empty_whitelist_title
-                                } else {
-                                    R.string.rules_empty_blacklist_title
+                                when (selectedTab) {
+                                    RulesTab.WHITELIST -> R.string.rules_empty_whitelist_title
+                                    RulesTab.BLACKLIST -> R.string.rules_empty_blacklist_title
+                                    RulesTab.BLOCK -> R.string.rules_empty_block_title
                                 }
                             ),
                             style = MaterialTheme.typography.titleLarge,
@@ -296,10 +395,10 @@ fun RulesScreen(
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = stringResource(
-                                if (selectedTab == RuleType.WHITELIST) {
-                                    R.string.rules_empty_whitelist_subtitle
-                                } else {
-                                    R.string.rules_empty_blacklist_subtitle
+                                when (selectedTab) {
+                                    RulesTab.WHITELIST -> R.string.rules_empty_whitelist_subtitle
+                                    RulesTab.BLACKLIST -> R.string.rules_empty_blacklist_subtitle
+                                    RulesTab.BLOCK -> R.string.rules_empty_block_subtitle
                                 }
                             ),
                             style = MaterialTheme.typography.bodyMedium,
@@ -307,6 +406,17 @@ fun RulesScreen(
                             textAlign = TextAlign.Center
                         )
                     }
+                }
+            } else if (isBlockTab) {
+                items(items = filteredBlocked, key = { "block_${it.id}" }) { rule ->
+                    BlockedItemCard(
+                        rule = rule,
+                        onToggleEnabled = { onToggleBlocked(rule.id, !rule.isEnabled) },
+                        onCall = { onCallNumber(rule.phoneNumber) },
+                        onEdit = { editingBlocked = rule },
+                        onDelete = { onDeleteBlocked(rule.id) },
+                        modifier = Modifier.animateItem()
+                    )
                 }
             } else {
                 items(items = filteredRules, key = { it.id }) { rule ->
@@ -324,17 +434,54 @@ fun RulesScreen(
         }
     }
 
-    if (showAddDialog) {
+    if (showAddDialog && !isBlockTab) {
         RuleEditorDialog(
-            title = if (selectedTab == RuleType.WHITELIST) "Добавить номер для записи" else "Добавить исключение",
+            title = if (selectedTab == RulesTab.WHITELIST) "Добавить номер для записи" else "Добавить исключение",
             initialName = "",
             initialPhone = "",
             initialNote = "",
-            initialType = selectedTab,
+            initialType = selectedRuleType,
             onDismiss = { showAddDialog = false },
             onSave = { name, phone, type, note ->
                 onAddRule(name, phone, type, note)
                 showAddDialog = false
+            }
+        )
+    }
+
+    if (showAddDialog && isBlockTab) {
+        BlockEditorDialog(
+            title = "Добавить в блокировку",
+            initialName = "",
+            initialPhone = "",
+            initialNote = "",
+            initialMatchByName = true,
+            onDismiss = { showAddDialog = false },
+            onSave = { name, phone, matchByName, note ->
+                onAddBlocked(name, phone, matchByName, note)
+                showAddDialog = false
+            }
+        )
+    }
+
+    editingBlocked?.let { rule ->
+        BlockEditorDialog(
+            title = "Редактировать блокировку",
+            initialName = rule.displayName,
+            initialPhone = rule.phoneNumber,
+            initialNote = rule.note,
+            initialMatchByName = rule.matchByName,
+            onDismiss = { editingBlocked = null },
+            onSave = { name, phone, matchByName, note ->
+                onUpdateBlocked(
+                    rule.copy(
+                        displayName = name,
+                        phoneNumber = phone,
+                        matchByName = matchByName,
+                        note = note
+                    )
+                )
+                editingBlocked = null
             }
         )
     }
@@ -558,6 +705,211 @@ private fun RuleEditorDialog(
             Button(
                 onClick = { onSave(name, phone, type, note) },
                 enabled = phone.isNotBlank()
+            ) {
+                Text(stringResource(R.string.dialog_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.dialog_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun BlockedItemCard(
+    rule: BlockedCallerEntity,
+    onToggleEnabled: () -> Unit,
+    onCall: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val displayTitle = rule.displayName.ifBlank { rule.phoneNumber }
+    val matchLabel = when {
+        rule.phoneNumber.isNotBlank() && rule.matchByName && rule.displayName.isNotBlank() ->
+            "Номер и название"
+        rule.matchByName && rule.displayName.isNotBlank() -> "По названию"
+        else -> "По номеру"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (rule.isEnabled) {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
+            }
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ContactInitialsAvatar(
+                    name = rule.displayName,
+                    phone = rule.phoneNumber,
+                    size = 46.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (rule.isEnabled) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                    if (rule.displayName.isNotBlank() && rule.phoneNumber.isNotBlank()) {
+                        Text(
+                            text = rule.phoneNumber,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (rule.note.isNotBlank()) {
+                        Text(
+                            text = rule.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Switch(
+                    checked = rule.isEnabled,
+                    onCheckedChange = { onToggleEnabled() },
+                    modifier = Modifier.testTag("block_switch_${rule.id}")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.padding(end = 4.dp)
+                ) {
+                    Text(
+                        text = matchLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (rule.phoneNumber.isNotBlank()) {
+                    IconButton(onClick = onCall) {
+                        Icon(
+                            imageVector = Icons.Rounded.Call,
+                            contentDescription = stringResource(R.string.cd_call),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.cd_edit),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = stringResource(R.string.cd_delete),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockEditorDialog(
+    title: String,
+    initialName: String,
+    initialPhone: String,
+    initialNote: String,
+    initialMatchByName: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String, matchByName: Boolean, note: String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var phone by remember { mutableStateOf(initialPhone) }
+    var note by remember { mutableStateOf(initialNote) }
+    var matchByName by remember { mutableStateOf(initialMatchByName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Имя или название компании") },
+                    placeholder = { Text("ООО Ромашка") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text("Номер телефона") },
+                    placeholder = { Text("+7 900 123-45-67") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Комментарий (необязательно)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { matchByName = !matchByName },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = matchByName,
+                        onCheckedChange = { matchByName = it }
+                    )
+                    Text(
+                        text = "Блокировать по имени или названию компании",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Text(
+                    text = "Достаточно номера или названия. Если указаны оба, вызов блокируется при совпадении любого из них.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, phone, matchByName, note) },
+                enabled = phone.isNotBlank() || name.isNotBlank()
             ) {
                 Text(stringResource(R.string.dialog_save))
             }
