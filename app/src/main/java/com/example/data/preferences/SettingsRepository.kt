@@ -42,6 +42,10 @@ class SettingsRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_CALL_STATE = stringPreferencesKey("last_call_state")
         val LAST_CALL_EVENT_TIME = longPreferencesKey("last_call_event_time")
+        val CONSENT_ACCEPTED = booleanPreferencesKey("consent_accepted")
+        val LAST_SCREENED_NUMBER = stringPreferencesKey("last_screened_number")
+        val LAST_SCREENED_NAME = stringPreferencesKey("last_screened_name")
+        val LAST_SCREENED_TIME = longPreferencesKey("last_screened_time")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data
@@ -65,7 +69,11 @@ class SettingsRepository(private val context: Context) {
                 autoDelete = AutoDeleteOption.fromDays(prefs[Keys.AUTO_DELETE_DAYS] ?: 0),
                 themeMode = AppThemeMode.fromName(prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name),
                 lastCallState = prefs[Keys.LAST_CALL_STATE] ?: "IDLE",
-                lastCallEventTimeMillis = prefs[Keys.LAST_CALL_EVENT_TIME] ?: 0L
+                lastCallEventTimeMillis = prefs[Keys.LAST_CALL_EVENT_TIME] ?: 0L,
+                consentAccepted = prefs[Keys.CONSENT_ACCEPTED] ?: false,
+                lastScreenedNumber = prefs[Keys.LAST_SCREENED_NUMBER].orEmpty(),
+                lastScreenedName = prefs[Keys.LAST_SCREENED_NAME].orEmpty(),
+                lastScreenedCallTimeMillis = prefs[Keys.LAST_SCREENED_TIME] ?: 0L
             )
         }
 
@@ -115,6 +123,23 @@ class SettingsRepository(private val context: Context) {
         context.settingsDataStore.edit {
             it[Keys.LAST_CALL_STATE] = state
             it[Keys.LAST_CALL_EVENT_TIME] = timestampMillis
+        }
+    }
+
+    suspend fun setConsentAccepted(accepted: Boolean) {
+        context.settingsDataStore.edit { it[Keys.CONSENT_ACCEPTED] = accepted }
+    }
+
+    suspend fun recordScreenedCall(
+        phoneNumber: String,
+        contactName: String,
+        callDirection: Int,
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        context.settingsDataStore.edit {
+            it[Keys.LAST_SCREENED_NUMBER] = phoneNumber
+            it[Keys.LAST_SCREENED_NAME] = contactName
+            it[Keys.LAST_SCREENED_TIME] = timestampMillis
         }
     }
 }

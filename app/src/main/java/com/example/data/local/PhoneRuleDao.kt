@@ -12,6 +12,9 @@ interface PhoneRuleDao {
     @Query("SELECT * FROM phone_rules ORDER BY createdAtMillis DESC")
     fun observeAll(): Flow<List<PhoneRuleEntity>>
 
+    @Query("SELECT * FROM phone_rules")
+    suspend fun getAllOnce(): List<PhoneRuleEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(rule: PhoneRuleEntity): Long
 

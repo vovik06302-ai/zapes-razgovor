@@ -11,7 +11,7 @@
     <string name="recordings_screen_title">Запись звонков</string>
     <string name="recordings_search_hint">Поиск по имени, номеру или заметке</string>
     <string name="recordings_empty_title">Пока нет записей</string>
-    <string name="recordings_empty_subtitle">Нажмите «Начать запись» выше или включите автоуведомление при входящем звонке.</string>
+    <string name="recordings_empty_subtitle">Нажмите «Начать запись» или включите автозапуск. На Android 10+ чаще записывается ваш голос и громкая связь.</string>
     <string name="recordings_filtered_empty_title">Ничего не найдено</string>
     <string name="recordings_filtered_empty_subtitle">Попробуйте изменить фильтр или поисковый запрос.</string>
     <string name="action_start_recording">Начать запись</string>
@@ -50,13 +50,18 @@
     <!-- Auto Mode Screen -->
     <string name="auto_screen_title">Автозапуск и режим</string>
     <string name="auto_master_title">Автозапуск при звонке</string>
-    <string name="auto_master_subtitle">Отслеживает входящий или исходящий звонок и мгновенно показывает уведомление для запуска записи в одно касание.</string>
+    <string name="auto_master_subtitle">После согласия отслеживает звонок и при активном разговоре запускает запись с постоянным уведомлением.</string>
     <string name="auto_mode_section_title">Кого записывать автоматически</string>
     <string name="auto_permissions_title">Готовность системы</string>
     <string name="auto_last_event_title">Последнее событие звонка</string>
     <string name="auto_last_event_none">События ещё не зафиксированы</string>
-    <string name="auto_privacy_title">Приватность и соответствие Google Play</string>
-    <string name="auto_privacy_body">Приложение не запрашивает журнал звонков (READ_CALL_LOG), не использует Accessibility Service и не отправляет аудио в интернет. Все записи хранятся локально на устройстве. Из-за ограничений Android 10+ при входящем звонке открывается приоритетное уведомление для безопасного запуска записи.</string>
+    <string name="auto_privacy_title">Приватность и закон</string>
+    <string name="auto_privacy_body">Записи хранятся только на устройстве и не отправляются в интернет. Журнал звонков и контакты нужны, чтобы определить номер и имя. Записывайте разговор только если это разрешено законом и собеседник согласен.</string>
+    <string name="recording_limit_title">Ограничение Android</string>
+    <string name="recording_limit_body">На Android 10 и новее обычное приложение не получает полный звук телефонной линии. Чаще записывается ваш голос или разговор по громкой связи.</string>
+    <string name="consent_title">Согласие на запись разговоров</string>
+    <string name="consent_body">Приложение записывает телефонные разговоры только после вашего явного согласия. Во время записи всегда видно уведомление. Перед записью предупредите собеседника, если этого требует закон вашей страны. Продолжая, вы подтверждаете, что будете использовать запись законно.</string>
+    <string name="consent_accept">Согласен, продолжить</string>
 
     <!-- Settings Screen -->
     <string name="settings_screen_title">Настройки</string>
@@ -74,9 +79,10 @@
     <string name="notif_incoming_call_title">Входящий звонок</string>
     <string name="notif_offhook_call_title">Идёт телефонный разговор</string>
     <string name="notif_call_action_open_record">Открыть и записать</string>
-    <string name="notif_call_text_all">Режим «Все номера» — нажмите, чтобы открыть и начать запись.</string>
-    <string name="notif_call_text_selected">Режим «Выбранные номера» — нажмите для запуска записи.</string>
-    <string name="notif_call_text_exclude">Режим «Кроме исключений» — нажмите для запуска записи.</string>
+    <string name="notif_call_text_all">Режим «Все номера» — запись начнётся, когда разговор станет активным.</string>
+    <string name="notif_call_text_selected">Режим «Выбранные номера» — если номер не определён, нажмите для запуска записи.</string>
+    <string name="notif_call_text_exclude">Режим «Кроме исключений» — если номер не определён, нажмите для запуска записи.</string>
+    <string name="notif_call_text_wait_offhook">Дождитесь ответа, затем запись начнётся автоматически.</string>
     <string name="notif_recording_title">Идёт запись разговора</string>
     <string name="notif_recording_paused_title">Запись на паузе</string>
     <string name="notif_recording_stop">Стоп</string>

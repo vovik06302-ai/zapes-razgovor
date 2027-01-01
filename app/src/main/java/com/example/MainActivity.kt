@@ -26,6 +26,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private var pendingCallDirection by mutableStateOf<CallDirection?>(null)
+    private var pendingCallNumber by mutableStateOf("")
+    private var pendingCallName by mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +55,13 @@ class MainActivity : ComponentActivity() {
                 CallRecorderRoot(
                     viewModel = viewModel,
                     incomingCallDirection = pendingCallDirection,
-                    onIncomingCallConsumed = { pendingCallDirection = null }
+                    incomingCallNumber = pendingCallNumber,
+                    incomingCallName = pendingCallName,
+                    onIncomingCallConsumed = {
+                        pendingCallDirection = null
+                        pendingCallNumber = ""
+                        pendingCallName = ""
+                    }
                 )
             }
         }
@@ -71,6 +79,8 @@ class MainActivity : ComponentActivity() {
                 intent.getStringExtra(EXTRA_CALL_DIRECTION) ?: CallDirection.INCOMING.name
             )
             pendingCallDirection = dir
+            pendingCallNumber = intent.getStringExtra(EXTRA_CALL_NUMBER).orEmpty()
+            pendingCallName = intent.getStringExtra(EXTRA_CALL_NAME).orEmpty()
             intent.removeExtra(EXTRA_FROM_CALL_EVENT)
         }
     }
@@ -78,5 +88,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_FROM_CALL_EVENT = "extra_from_call_event"
         const val EXTRA_CALL_DIRECTION = "extra_call_direction"
+        const val EXTRA_CALL_NUMBER = "extra_call_number"
+        const val EXTRA_CALL_NAME = "extra_call_name"
     }
 }

@@ -195,12 +195,22 @@ class MainViewModel(
         direction: CallDirection = _pendingMeta.value.third
     ) {
         container.audioPlayerManager.stop()
+        if (!uiState.value.settings.consentAccepted) {
+            _snackbarEvents.tryEmit("Сначала подтвердите согласие на запись разговоров")
+            return
+        }
         CallRecordingService.start(
             context = context,
             contactName = contactName,
             phoneNumber = phoneNumber,
             direction = direction
         )
+    }
+
+    fun acceptConsent() {
+        viewModelScope.launch {
+            container.settingsRepository.setConsentAccepted(true)
+        }
     }
 
     fun togglePauseResume(context: Context) {
@@ -441,8 +451,12 @@ class MainViewModel(
         viewModelScope.launch { container.settingsRepository.setThemeMode(mode) }
     }
 
-    fun handleIncomingCallLaunch(direction: CallDirection) {
-        _pendingMeta.value = Triple("", "", direction)
+    fun handleIncomingCallLaunch(
+        direction: CallDirection,
+        phoneNumber: String = "",
+        contactName: String = ""
+    ) {
+        _pendingMeta.value = Triple(contactName, phoneNumber, direction)
         _snackbarEvents.tryEmit(
             if (direction == CallDirection.INCOMING) {
                 "Обнаружен входящий звонок — нажмите «Начать запись»"

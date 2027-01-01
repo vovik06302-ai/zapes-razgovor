@@ -70,7 +70,12 @@ class CallRecordingService : Service() {
                 val dir = CallDirection.fromName(
                     intent.getStringExtra(EXTRA_DIRECTION) ?: CallDirection.MANUAL.name
                 )
-                startRecording(name, phone, dir)
+                startRecording(
+                    contactName = name,
+                    phoneNumber = phone,
+                    direction = dir,
+                    autoStarted = intent.getBooleanExtra(EXTRA_AUTO_STARTED, false)
+                )
             }
             ACTION_PAUSE_RESUME -> togglePauseResume()
             ACTION_UPDATE_METADATA -> {
@@ -92,7 +97,12 @@ class CallRecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startRecording(contactName: String, phoneNumber: String, direction: CallDirection) {
+    private fun startRecording(
+        contactName: String,
+        phoneNumber: String,
+        direction: CallDirection,
+        autoStarted: Boolean
+    ) {
         if (mediaRecorder != null) return
 
         val hasMic = ContextCompat.checkSelfPermission(
@@ -133,6 +143,14 @@ class CallRecordingService : Service() {
 
         serviceScope.launch {
             val settings = container.settingsRepository.getSnapshot()
+            if (!settings.consentAccepted) {
+                container.recordingStateHolder.setStopped(
+                    errorMessage = "Сначала подтвердите согласие на запись разговоров."
+                )
+                stopForegroundCompat()
+                stopSelf()
+                return@launch
+            }
             val dir = container.recordingRepository.recordingsDir
             val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             val outputFile = File(dir, "rec_${stamp}.${settings.audioFormat.extension}")
@@ -160,7 +178,8 @@ class CallRecordingService : Service() {
             container.recordingStateHolder.setStarted(
                 contactName = currentContactName,
                 phoneNumber = currentPhoneNumber,
-                direction = currentDirection
+                direction = currentDirection,
+                autoStarted = autoStarted
             )
 
             if (settings.vibrateOnStart) {
@@ -429,18 +448,21 @@ class CallRecordingService : Service() {
         const val EXTRA_CONTACT_NAME = "extra_contact_name"
         const val EXTRA_PHONE_NUMBER = "extra_phone_number"
         const val EXTRA_DIRECTION = "extra_direction"
+        const val EXTRA_AUTO_STARTED = "extra_auto_started"
 
         fun start(
             context: Context,
             contactName: String = "",
             phoneNumber: String = "",
-            direction: CallDirection = CallDirection.MANUAL
+            direction: CallDirection = CallDirection.MANUAL,
+            autoStarted: Boolean = false
         ) {
             val intent = Intent(context, CallRecordingService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_CONTACT_NAME, contactName)
                 putExtra(EXTRA_PHONE_NUMBER, phoneNumber)
                 putExtra(EXTRA_DIRECTION, direction.name)
+                putExtra(EXTRA_AUTO_STARTED, autoStarted)
             }
             ContextCompat.startForegroundService(context, intent)
         }

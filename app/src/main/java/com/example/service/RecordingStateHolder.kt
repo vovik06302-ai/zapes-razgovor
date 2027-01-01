@@ -15,14 +15,20 @@ data class LiveRecordingState(
     val elapsedMillis: Long = 0L,
     val amplitudes: List<Float> = emptyList(),
     val lastErrorMessage: String? = null,
-    val lastSavedRecordingId: Long? = null
+    val lastSavedRecordingId: Long? = null,
+    val autoStarted: Boolean = false
 )
 
 class RecordingStateHolder {
     private val _state = MutableStateFlow(LiveRecordingState())
     val state: StateFlow<LiveRecordingState> = _state.asStateFlow()
 
-    fun setStarted(contactName: String, phoneNumber: String, direction: CallDirection) {
+    fun setStarted(
+        contactName: String,
+        phoneNumber: String,
+        direction: CallDirection,
+        autoStarted: Boolean = false
+    ) {
         _state.value = LiveRecordingState(
             isRecording = true,
             isPaused = false,
@@ -31,7 +37,8 @@ class RecordingStateHolder {
             direction = direction,
             elapsedMillis = 0L,
             amplitudes = List(36) { 0.1f },
-            lastErrorMessage = null
+            lastErrorMessage = null,
+            autoStarted = autoStarted
         )
     }
 

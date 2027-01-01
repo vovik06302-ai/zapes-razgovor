@@ -16,6 +16,18 @@ object FormatUtils {
         return if (hasPlus && digits.isNotEmpty()) "+$digits" else digits
     }
 
+    fun phoneDigits(raw: String): String = raw.filter { it.isDigit() }
+
+    fun numbersMatch(first: String, second: String): Boolean {
+        val left = phoneDigits(first)
+        val right = phoneDigits(second)
+        if (left.isEmpty() || right.isEmpty()) return false
+        if (left == right) return true
+        val compareLen = minOf(10, left.length, right.length)
+        if (compareLen < 7) return false
+        return left.takeLast(compareLen) == right.takeLast(compareLen)
+    }
+
     fun formatDisplayDateTime(timestampMillis: Long): String {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply { timeInMillis = timestampMillis }

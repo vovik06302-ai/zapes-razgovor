@@ -17,6 +17,9 @@ import com.example.R
 import com.example.data.model.CallDirection
 import com.example.data.model.RecordingMode
 import com.example.di.NotificationChannels
+import com.example.service.CallRecordingService
+import com.example.util.CallIdentityResolver
+import com.example.util.CallRuleEvaluator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,9 +44,17 @@ class CallStateReceiver : BroadcastReceiver() {
 
                 val settings = app.container.settingsRepository.getSnapshot()
                 val notificationManager = context.getSystemService(NotificationManager::class.java)
+                val live = app.container.recordingStateHolder.state.value
 
                 if (normalizedState == "IDLE") {
                     notificationManager?.cancel(NotificationChannels.CALL_ALERT_NOTIFICATION_ID)
+                    if (live.isRecording && live.autoStarted) {
+                        CallRecordingService.stop(context)
+                    }
+                    return@launch
+                }
+
+                if (!settings.consentAccepted) {
                     return@launch
                 }
 
@@ -51,7 +62,40 @@ class CallStateReceiver : BroadcastReceiver() {
                     return@launch
                 }
 
-                if (app.container.recordingStateHolder.state.value.isRecording) {
+                if (live.isRecording) {
+                    return@launch
+                }
+
+                val identity = CallIdentityResolver.resolve(app, settings)
+                val rules = app.container.phoneRuleRepository.getAllOnce()
+                val shouldRecord = CallRuleEvaluator.shouldAutoRecord(
+                    consentAccepted = settings.consentAccepted,
+                    autoTriggerEnabled = settings.autoTriggerEnabled,
+                    mode = settings.recordingMode,
+                    phoneNumber = identity.phoneNumber,
+                    rules = rules
+                )
+
+                val hasMic = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+
+                val direction = if (normalizedState == "RINGING") {
+                    CallDirection.INCOMING
+                } else {
+                    CallDirection.OUTGOING
+                }
+
+                if (shouldRecord && hasMic && normalizedState == "OFFHOOK") {
+                    notificationManager?.cancel(NotificationChannels.CALL_ALERT_NOTIFICATION_ID)
+                    CallRecordingService.start(
+                        context = context,
+                        contactName = identity.contactName,
+                        phoneNumber = identity.phoneNumber,
+                        direction = direction,
+                        autoStarted = true
+                    )
                     return@launch
                 }
 
@@ -63,21 +107,18 @@ class CallStateReceiver : BroadcastReceiver() {
                     if (!hasPostNotif) return@launch
                 }
 
-                val direction = if (normalizedState == "RINGING") {
-                    CallDirection.INCOMING
-                } else {
-                    CallDirection.OUTGOING
-                }
                 val title = if (normalizedState == "RINGING") {
                     context.getString(R.string.notif_incoming_call_title)
                 } else {
                     context.getString(R.string.notif_offhook_call_title)
                 }
-                val body = when (settings.recordingMode) {
-                    RecordingMode.ALL_CALLS -> context.getString(R.string.notif_call_text_all)
-                    RecordingMode.SELECTED_ONLY -> context.getString(R.string.notif_call_text_selected)
-                    RecordingMode.EXCLUDE_LIST -> context.getString(R.string.notif_call_text_exclude)
-                    RecordingMode.MANUAL_ONLY -> ""
+                val body = when {
+                    shouldRecord -> context.getString(R.string.notif_call_text_wait_offhook)
+                    settings.recordingMode == RecordingMode.SELECTED_ONLY ->
+                        context.getString(R.string.notif_call_text_selected)
+                    settings.recordingMode == RecordingMode.EXCLUDE_LIST ->
+                        context.getString(R.string.notif_call_text_exclude)
+                    else -> context.getString(R.string.notif_call_text_all)
                 }
 
                 val openIntent = Intent(context, MainActivity::class.java).apply {
@@ -86,6 +127,8 @@ class CallStateReceiver : BroadcastReceiver() {
                         Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra(MainActivity.EXTRA_FROM_CALL_EVENT, true)
                     putExtra(MainActivity.EXTRA_CALL_DIRECTION, direction.name)
+                    putExtra(MainActivity.EXTRA_CALL_NUMBER, identity.phoneNumber)
+                    putExtra(MainActivity.EXTRA_CALL_NAME, identity.contactName)
                 }
                 val pendingOpen = PendingIntent.getActivity(
                     context,

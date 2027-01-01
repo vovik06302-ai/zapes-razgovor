@@ -22,17 +22,17 @@ enum class RecordingMode(
     ALL_CALLS(
         titleRu = "Все номера автоматически",
         shortLabelRu = "Все номера",
-        descriptionRu = "Мгновенно предлагает запись для каждого входящего и исходящего звонка."
+        descriptionRu = "После согласия сам начинает запись каждого входящего и исходящего звонка."
     ),
     SELECTED_ONLY(
         titleRu = "Только выбранные номера",
         shortLabelRu = "Выбранные",
-        descriptionRu = "Приоритетный режим для важных контактов из вашего списка «Записывать»."
+        descriptionRu = "Автоматически записывает только номера из списка «Записывать»."
     ),
     EXCLUDE_LIST(
         titleRu = "Все, кроме исключений",
         shortLabelRu = "Кроме искл.",
-        descriptionRu = "Автозапуск активен для всех вызовов, кроме списка исключений."
+        descriptionRu = "Автоматически записывает все вызовы, кроме списка исключений."
     ),
     MANUAL_ONLY(
         titleRu = "Только вручную",
@@ -189,5 +189,9 @@ data class AppSettings(
     val autoDelete: AutoDeleteOption = AutoDeleteOption.NEVER,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val lastCallState: String = "IDLE",
-    val lastCallEventTimeMillis: Long = 0L
+    val lastCallEventTimeMillis: Long = 0L,
+    val consentAccepted: Boolean = false,
+    val lastScreenedNumber: String = "",
+    val lastScreenedName: String = "",
+    val lastScreenedCallTimeMillis: Long = 0L
 )

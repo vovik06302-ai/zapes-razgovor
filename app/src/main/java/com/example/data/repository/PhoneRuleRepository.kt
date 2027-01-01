@@ -52,4 +52,8 @@ class PhoneRuleRepository(private val phoneRuleDao: PhoneRuleDao) {
     suspend fun deleteRule(id: Long) = withContext(Dispatchers.IO) {
         phoneRuleDao.deleteById(id)
     }
+
+    suspend fun getAllOnce(): List<PhoneRuleEntity> = withContext(Dispatchers.IO) {
+        phoneRuleDao.getAllOnce()
+    }
 }

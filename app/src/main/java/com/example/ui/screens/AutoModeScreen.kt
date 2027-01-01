@@ -26,6 +26,9 @@ import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Contacts
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.HistoryToggleOff
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -69,6 +72,7 @@ fun AutoModeScreen(
     onSelectMode: (RecordingMode) -> Unit,
     onRequestPermission: (String) -> Unit,
     onRequestAllPermissions: () -> Unit,
+    onRequestScreeningRole: () -> Unit,
     onNavigateToRules: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -89,6 +93,28 @@ fun AutoModeScreen(
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
+            }
+
+            item(key = "limitation_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.recording_limit_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.recording_limit_body),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
 
             // Master Auto-Trigger Hero Card
@@ -237,13 +263,37 @@ fun AutoModeScreen(
                         PermissionRowItem(
                             icon = Icons.Rounded.NotificationsActive,
                             title = "Уведомления (POST_NOTIFICATIONS)",
-                            subtitle = "Быстрый запуск записи при входящем звонке",
+                            subtitle = "Показывает статус записи и запасное уведомление",
                             granted = state.permissionStatus.hasNotifications,
                             onRequest = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                     onRequestPermission(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        PermissionRowItem(
+                            icon = Icons.Rounded.History,
+                            title = "Журнал звонков (READ_CALL_LOG)",
+                            subtitle = "Нужен, чтобы узнать номер собеседника на Android 10+",
+                            granted = state.permissionStatus.hasCallLog,
+                            onRequest = { onRequestPermission(Manifest.permission.READ_CALL_LOG) }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        PermissionRowItem(
+                            icon = Icons.Rounded.Contacts,
+                            title = "Контакты (READ_CONTACTS)",
+                            subtitle = "Подставляет имя контакта в запись",
+                            granted = state.permissionStatus.hasContacts,
+                            onRequest = { onRequestPermission(Manifest.permission.READ_CONTACTS) }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        PermissionRowItem(
+                            icon = Icons.Rounded.Call,
+                            title = "Роль фильтрации звонков",
+                            subtitle = "Помогает получить номер входящего вызова",
+                            granted = state.permissionStatus.hasCallScreeningRole,
+                            onRequest = onRequestScreeningRole
                         )
                     }
                 }

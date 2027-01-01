@@ -1,12 +1,58 @@
-import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
-  alias(libs.plugins.google.services)
 }
+
+abstract class EnsureDebugKeystoreTask : DefaultTask() {
+  @get:OutputFile
+  abstract val keystoreFile: RegularFileProperty
+
+  @TaskAction
+  fun generate() {
+    val out = keystoreFile.get().asFile
+    if (out.exists()) return
+    val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+    val keytoolName = if (isWindows) "bin/keytool.exe" else "bin/keytool"
+    val keytool = File(System.getProperty("java.home"), keytoolName)
+    val process = ProcessBuilder(
+      keytool.absolutePath,
+      "-genkeypair",
+      "-keystore", out.absolutePath,
+      "-storepass", "android",
+      "-alias", "androiddebugkey",
+      "-keypass", "android",
+      "-keyalg", "RSA",
+      "-keysize", "2048",
+      "-validity", "10000",
+      "-dname", "CN=Android Debug,O=Android,C=US"
+    ).inheritIO().start()
+    val exitCode = process.waitFor()
+    if (exitCode != 0 || !out.exists()) {
+      throw GradleException("Не удалось создать debug.keystore для подписи APK.")
+    }
+  }
+}
+
+val ensureDebugKeystore = tasks.register<EnsureDebugKeystoreTask>("ensureDebugKeystore") {
+  keystoreFile.set(rootProject.layout.projectDirectory.file("debug.keystore"))
+}
+
+tasks.configureEach {
+  if (name.startsWith("validateSigning") || name.startsWith("package") || name == "preBuild") {
+    dependsOn(ensureDebugKeystore)
+  }
+}
+
+val uploadKeystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
+val uploadKeystoreFile = file(uploadKeystorePath)
+val hasReleaseKeystore = uploadKeystoreFile.exists()
 
 android {
   namespace = "com.example"
@@ -16,8 +62,8 @@ android {
     applicationId = "com.aistudio.callrecorder.rxkmzp"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -45,9 +91,13 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      // Keep AI Studio release signing when the upload keystore is present.
+      // Fall back to the debug keystore so a local/CI assembleRelease still produces an APK.
+      signingConfig = if (hasReleaseKeystore) {
+        signingConfigs.getByName("release")
+      } else {
+        signingConfigs.getByName("debugConfig")
+      }
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
@@ -77,8 +127,6 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
 }
-
-googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.

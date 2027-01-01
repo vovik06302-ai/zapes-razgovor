@@ -2,7 +2,9 @@ package com.example.ui
 
 import android.Manifest
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Intent
+import android.os.Build
 import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -36,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +84,8 @@ enum class AppDestination(
 fun CallRecorderRoot(
     viewModel: MainViewModel,
     incomingCallDirection: CallDirection? = null,
+    incomingCallNumber: String = "",
+    incomingCallName: String = "",
     onIncomingCallConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -90,6 +96,7 @@ fun CallRecorderRoot(
     var activePlayerRecordingId by remember { mutableStateOf<Long?>(null) }
     var pendingRuleTypeForPicker by remember { mutableStateOf(RuleType.WHITELIST) }
     var startRecordAfterPermission by remember { mutableStateOf(false) }
+    var requestedStartupPermissions by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -122,6 +129,26 @@ fun CallRecorderRoot(
         }
     }
 
+    val screeningRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.refreshPermissions(context)
+    }
+
+    val requestScreeningRole: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(RoleManager::class.java)
+            if (roleManager != null &&
+                roleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+            ) {
+                screeningRoleLauncher.launch(
+                    roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+                )
+            }
+        }
+    }
+
     // Refresh permissions whenever returning to app
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -145,7 +172,11 @@ fun CallRecorderRoot(
     LaunchedEffect(incomingCallDirection) {
         if (incomingCallDirection != null) {
             currentTab = AppDestination.RECORDINGS
-            viewModel.handleIncomingCallLaunch(incomingCallDirection)
+            viewModel.handleIncomingCallLaunch(
+                direction = incomingCallDirection,
+                phoneNumber = incomingCallNumber,
+                contactName = incomingCallName
+            )
             onIncomingCallConsumed()
         }
     }
@@ -155,12 +186,28 @@ fun CallRecorderRoot(
         currentTab = AppDestination.RECORDINGS
     }
 
+    LaunchedEffect(state.settings.consentAccepted, state.permissionStatus.allGranted) {
+        if (state.settings.consentAccepted &&
+            !state.permissionStatus.allGranted &&
+            !requestedStartupPermissions
+        ) {
+            requestedStartupPermissions = true
+            multiPermLauncher.launch(PermissionUtils.allRuntimePermissions())
+        }
+    }
+
     val requestStartRecording: () -> Unit = {
-        if (PermissionUtils.checkStatus(context).hasRecordAudio) {
-            viewModel.startRecording(context)
-        } else {
-            startRecordAfterPermission = true
-            singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        when {
+            !state.settings.consentAccepted -> {
+                // Consent dialog is shown until the user accepts.
+            }
+            PermissionUtils.checkStatus(context).hasRecordAudio -> {
+                viewModel.startRecording(context)
+            }
+            else -> {
+                startRecordAfterPermission = true
+                singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
@@ -291,6 +338,7 @@ fun CallRecorderRoot(
                             onRequestAllPermissions = {
                                 multiPermLauncher.launch(PermissionUtils.allRuntimePermissions())
                             },
+                            onRequestScreeningRole = requestScreeningRole,
                             onNavigateToRules = { currentTab = AppDestination.RULES }
                         )
 
@@ -334,6 +382,25 @@ fun CallRecorderRoot(
             onDelete = {
                 viewModel.deleteRecording(selectedRecording)
                 activePlayerRecordingId = null
+            }
+        )
+    }
+
+    if (!state.settings.consentAccepted) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(stringResource(R.string.consent_title)) },
+            text = { Text(stringResource(R.string.consent_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.acceptConsent()
+                        requestedStartupPermissions = true
+                        multiPermLauncher.launch(PermissionUtils.allRuntimePermissions())
+                    }
+                ) {
+                    Text(stringResource(R.string.consent_accept))
+                }
             }
         )
     }
