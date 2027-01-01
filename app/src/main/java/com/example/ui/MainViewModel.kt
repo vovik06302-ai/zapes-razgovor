@@ -29,8 +29,10 @@ import com.example.service.CallRecordingService
 import com.example.service.LiveRecordingState
 import com.example.service.PlaybackUiState
 import com.example.util.CallIdentityResolver
+import com.example.util.CallerPickItem
 import com.example.util.PermissionStatus
 import com.example.util.PermissionUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class MainUiState(
@@ -57,7 +60,10 @@ data class MainUiState(
     val permissionStatus: PermissionStatus = PermissionStatus(false, false, false),
     val pendingContactName: String = "",
     val pendingPhoneNumber: String = "",
-    val pendingDirection: CallDirection = CallDirection.INCOMING
+    val pendingDirection: CallDirection = CallDirection.INCOMING,
+    val contactChoices: List<CallerPickItem> = emptyList(),
+    val callLogChoices: List<CallerPickItem> = emptyList(),
+    val pickerLoading: Boolean = false
 )
 
 class MainViewModel(
@@ -71,6 +77,9 @@ class MainViewModel(
     private val _storageBytes = MutableStateFlow(0L)
     private val _permissionStatus = MutableStateFlow(PermissionUtils.checkStatus(application))
     private val _pendingMeta = MutableStateFlow(Triple("", "", CallDirection.INCOMING))
+    private val _contactChoices = MutableStateFlow<List<CallerPickItem>>(emptyList())
+    private val _callLogChoices = MutableStateFlow<List<CallerPickItem>>(emptyList())
+    private val _pickerLoading = MutableStateFlow(false)
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents = _snackbarEvents.asSharedFlow()
@@ -97,8 +106,15 @@ class MainViewModel(
             _pendingMeta
         ) { q, f, rq, bytes, pending ->
             FilterBundle(q, f, rq, bytes, pending)
+        },
+        combine(
+            _contactChoices,
+            _callLogChoices,
+            _pickerLoading
+        ) { contacts, calls, loading ->
+            PickerBundle(contacts, calls, loading)
         }
-    ) { core, runtime, bundle ->
+    ) { core, runtime, bundle, picker ->
         val recordings = core.recordings
         val rules = core.rules
         val blockedCallers = core.blockedCallers
@@ -137,7 +153,10 @@ class MainViewModel(
             permissionStatus = perms,
             pendingContactName = bundle.pendingMeta.first,
             pendingPhoneNumber = bundle.pendingMeta.second,
-            pendingDirection = bundle.pendingMeta.third
+            pendingDirection = bundle.pendingMeta.third,
+            contactChoices = picker.contacts,
+            callLogChoices = picker.calls,
+            pickerLoading = picker.loading
         )
     }.stateIn(
         scope = viewModelScope,
@@ -402,6 +421,48 @@ class MainViewModel(
         }
     }
 
+    fun loadContactChoices(context: Context) {
+        viewModelScope.launch {
+            _pickerLoading.value = true
+            _contactChoices.value = withContext(Dispatchers.IO) {
+                CallIdentityResolver.loadContactChoices(context)
+            }
+            _pickerLoading.value = false
+        }
+    }
+
+    fun loadCallLogChoices(context: Context) {
+        viewModelScope.launch {
+            _pickerLoading.value = true
+            _callLogChoices.value = withContext(Dispatchers.IO) {
+                CallIdentityResolver.loadCallLogChoices(context)
+            }
+            _pickerLoading.value = false
+        }
+    }
+
+    fun addPickedCaller(
+        item: CallerPickItem,
+        forBlockList: Boolean,
+        ruleType: RuleType
+    ) {
+        if (item.phoneNumber.isBlank() && item.blockName.isBlank()) {
+            _snackbarEvents.tryEmit("У выбранной записи нет номера и названия")
+            return
+        }
+        if (forBlockList) {
+            addBlockedCaller(
+                displayName = item.blockName,
+                phoneNumber = item.phoneNumber,
+                matchByName = item.blockName.isNotBlank()
+            )
+        } else if (item.phoneNumber.isBlank()) {
+            _snackbarEvents.tryEmit("Для этого списка нужен номер телефона")
+        } else {
+            addOrUpdateRule(item.contactName.ifBlank { item.companyName }, item.phoneNumber, ruleType)
+        }
+    }
+
     fun handlePickedBlockedContact(context: Context, uri: Uri) {
         viewModelScope.launch {
             runCatching {
@@ -565,6 +626,12 @@ class MainViewModel(
     ) {
         val label: String get() = name.ifBlank { phone }
     }
+
+    private data class PickerBundle(
+        val contacts: List<CallerPickItem>,
+        val calls: List<CallerPickItem>,
+        val loading: Boolean
+    )
 
     private data class FilterBundle(
         val query: String,

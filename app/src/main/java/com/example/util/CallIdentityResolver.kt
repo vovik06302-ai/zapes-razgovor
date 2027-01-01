@@ -19,6 +19,20 @@ data class CallIdentity(
         .distinct()
 }
 
+data class CallerPickItem(
+    val phoneNumber: String,
+    val contactName: String = "",
+    val companyName: String = "",
+    val subtitle: String = "",
+    val timestampMillis: Long = 0L
+) {
+    val title: String
+        get() = companyName.ifBlank { contactName }.ifBlank { phoneNumber }
+
+    val blockName: String
+        get() = companyName.ifBlank { contactName }
+}
+
 object CallIdentityResolver {
     private const val RECENT_WINDOW_MS = 2 * 60 * 1000L
 
@@ -157,5 +171,140 @@ object CallIdentityResolver {
                 }
             }.orEmpty()
         }.getOrDefault("")
+    }
+
+    fun loadContactChoices(context: Context): List<CallerPickItem> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+        val companies = loadCompanyMap(context)
+        return runCatching {
+            val items = mutableListOf<CallerPickItem>()
+            val seen = mutableSetOf<String>()
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID
+                ),
+                null,
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC"
+            )?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val phoneIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val idIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                while (cursor.moveToNext()) {
+                    val phone = if (phoneIdx >= 0) cursor.getString(phoneIdx).orEmpty().trim() else ""
+                    val digits = FormatUtils.phoneDigits(phone)
+                    if (digits.length < 3) continue
+                    val key = digits.takeLast(minOf(10, digits.length))
+                    if (!seen.add(key)) continue
+                    val name = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    val contactId = if (idIdx >= 0) cursor.getString(idIdx).orEmpty() else ""
+                    val company = companies[contactId].orEmpty()
+                    items += CallerPickItem(
+                        phoneNumber = phone,
+                        contactName = name,
+                        companyName = company,
+                        subtitle = listOf(name, phone).filter { it.isNotBlank() && it != company }
+                            .distinct()
+                            .joinToString(" · ")
+                    )
+                }
+            }
+            items
+        }.getOrDefault(emptyList())
+    }
+
+    fun loadCallLogChoices(context: Context, limit: Int = 80): List<CallerPickItem> {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALL_LOG)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            return emptyList()
+        }
+        return runCatching {
+            val items = mutableListOf<CallerPickItem>()
+            val seen = mutableSetOf<String>()
+            context.contentResolver.query(
+                CallLog.Calls.CONTENT_URI,
+                arrayOf(
+                    CallLog.Calls.NUMBER,
+                    CallLog.Calls.CACHED_NAME,
+                    CallLog.Calls.DATE,
+                    CallLog.Calls.TYPE
+                ),
+                null,
+                null,
+                "${CallLog.Calls.DATE} DESC"
+            )?.use { cursor ->
+                val numberIdx = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+                val nameIdx = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+                val dateIdx = cursor.getColumnIndex(CallLog.Calls.DATE)
+                val typeIdx = cursor.getColumnIndex(CallLog.Calls.TYPE)
+                while (cursor.moveToNext() && items.size < limit) {
+                    val phone = if (numberIdx >= 0) cursor.getString(numberIdx).orEmpty().trim() else ""
+                    val digits = FormatUtils.phoneDigits(phone)
+                    if (digits.length < 3) continue
+                    val key = digits.takeLast(minOf(10, digits.length))
+                    if (!seen.add(key)) continue
+                    val cachedName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                    val date = if (dateIdx >= 0) cursor.getLong(dateIdx) else 0L
+                    val type = if (typeIdx >= 0) cursor.getInt(typeIdx) else 0
+                    val lookedUp = lookupCallerLabels(context, phone, cachedName)
+                    val typeLabel = callTypeLabel(type)
+                    val timeLabel = if (date > 0L) FormatUtils.formatDisplayDateTime(date) else ""
+                    items += CallerPickItem(
+                        phoneNumber = phone,
+                        contactName = lookedUp.contactName.ifBlank { cachedName },
+                        companyName = lookedUp.companyName,
+                        subtitle = listOf(phone, typeLabel, timeLabel)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        timestampMillis = date
+                    )
+                }
+            }
+            items
+        }.getOrDefault(emptyList())
+    }
+
+    private fun loadCompanyMap(context: Context): Map<String, String> {
+        return runCatching {
+            val map = mutableMapOf<String, String>()
+            context.contentResolver.query(
+                ContactsContract.Data.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.Data.CONTACT_ID,
+                    ContactsContract.CommonDataKinds.Organization.COMPANY
+                ),
+                "${ContactsContract.Data.MIMETYPE} = ?",
+                arrayOf(ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE),
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(ContactsContract.Data.CONTACT_ID)
+                val companyIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Organization.COMPANY)
+                while (cursor.moveToNext()) {
+                    val id = if (idIdx >= 0) cursor.getString(idIdx).orEmpty() else ""
+                    val company = if (companyIdx >= 0) cursor.getString(companyIdx).orEmpty().trim() else ""
+                    if (id.isNotBlank() && company.isNotBlank()) {
+                        map[id] = company
+                    }
+                }
+            }
+            map
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun callTypeLabel(type: Int): String = when (type) {
+        CallLog.Calls.INCOMING_TYPE -> "Входящий"
+        CallLog.Calls.OUTGOING_TYPE -> "Исходящий"
+        CallLog.Calls.MISSED_TYPE -> "Пропущенный"
+        CallLog.Calls.REJECTED_TYPE -> "Отклонённый"
+        CallLog.Calls.BLOCKED_TYPE -> "Заблокированный"
+        else -> "Звонок"
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -50,6 +52,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,15 +77,20 @@ import com.example.data.model.RuleType
 import com.example.ui.MainUiState
 import com.example.ui.components.ContactInitialsAvatar
 import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.util.CallerPickItem
 
 private enum class RulesTab { WHITELIST, BLACKLIST, BLOCK }
+private enum class CallerPickerMode { CONTACTS, CALLS }
 
 @Composable
 fun RulesScreen(
     state: MainUiState,
     onSearchChange: (String) -> Unit,
-    onPickContact: (RuleType) -> Unit,
-    onPickBlockedContact: () -> Unit,
+    onLoadContacts: () -> Unit,
+    onLoadCalls: () -> Unit,
+    onPickCaller: (CallerPickItem, Boolean, RuleType) -> Unit,
+    onRequestContactsPermission: () -> Unit,
+    onRequestCallLogPermission: () -> Unit,
     onAddRule: (name: String, phone: String, ruleType: RuleType, note: String) -> Unit,
     onUpdateRule: (PhoneRuleEntity) -> Unit,
     onToggleRule: (Long, Boolean) -> Unit,
@@ -102,6 +110,15 @@ fun RulesScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<PhoneRuleEntity?>(null) }
     var editingBlocked by remember { mutableStateOf<BlockedCallerEntity?>(null) }
+    var pickerMode by remember { mutableStateOf<CallerPickerMode?>(null) }
+
+    LaunchedEffect(pickerMode, state.permissionStatus.hasContacts, state.permissionStatus.hasCallLog) {
+        when (pickerMode) {
+            CallerPickerMode.CONTACTS -> if (state.permissionStatus.hasContacts) onLoadContacts()
+            CallerPickerMode.CALLS -> if (state.permissionStatus.hasCallLog) onLoadCalls()
+            null -> Unit
+        }
+    }
 
     val whitelistCount = state.rules.count { it.ruleType == RuleType.WHITELIST.name }
     val blacklistCount = state.rules.count { it.ruleType == RuleType.BLACKLIST.name }
@@ -279,30 +296,52 @@ fun RulesScreen(
             }
 
             item(key = "add_actions") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            if (isBlockTab) onPickBlockedContact() else onPickContact(selectedRuleType)
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("rules_pick_contact_button")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.rules_pick_contact), maxLines = 1)
+                        Button(
+                            onClick = {
+                                if (!state.permissionStatus.hasContacts) {
+                                    onRequestContactsPermission()
+                                }
+                                pickerMode = CallerPickerMode.CONTACTS
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("rules_pick_contact_button")
+                        ) {
+                            Icon(Icons.Rounded.Contacts, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.rules_pick_contact), maxLines = 1)
+                        }
+                        Button(
+                            onClick = {
+                                if (!state.permissionStatus.hasCallLog) {
+                                    onRequestCallLogPermission()
+                                }
+                                pickerMode = CallerPickerMode.CALLS
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("rules_pick_calls_button")
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.rules_pick_calls), maxLines = 1)
+                        }
                     }
                     FilledTonalButton(
                         onClick = { showAddDialog = true },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
+                            .fillMaxWidth()
+                            .height(44.dp)
                             .testTag("rules_add_manual_button")
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -460,6 +499,32 @@ fun RulesScreen(
             onSave = { name, phone, matchByName, note ->
                 onAddBlocked(name, phone, matchByName, note)
                 showAddDialog = false
+            }
+        )
+    }
+
+    pickerMode?.let { mode ->
+        CallerPickerDialog(
+            title = stringResource(
+                if (mode == CallerPickerMode.CONTACTS) {
+                    R.string.rules_pick_contact_title
+                } else {
+                    R.string.rules_pick_call_title
+                }
+            ),
+            items = if (mode == CallerPickerMode.CONTACTS) state.contactChoices else state.callLogChoices,
+            loading = state.pickerLoading,
+            emptyText = stringResource(
+                if (mode == CallerPickerMode.CONTACTS) {
+                    R.string.rules_pick_empty_contacts
+                } else {
+                    R.string.rules_pick_empty_calls
+                }
+            ),
+            onDismiss = { pickerMode = null },
+            onPick = { item ->
+                onPickCaller(item, isBlockTab, selectedRuleType)
+                pickerMode = null
             }
         )
     }
@@ -914,6 +979,112 @@ private fun BlockEditorDialog(
                 Text(stringResource(R.string.dialog_save))
             }
         },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.dialog_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun CallerPickerDialog(
+    title: String,
+    items: List<CallerPickItem>,
+    loading: Boolean,
+    emptyText: String,
+    onDismiss: () -> Unit,
+    onPick: (CallerPickItem) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(items, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) {
+            items
+        } else {
+            items.filter { item ->
+                item.contactName.lowercase().contains(q) ||
+                    item.companyName.lowercase().contains(q) ||
+                    item.phoneNumber.lowercase().contains(q) ||
+                    item.subtitle.lowercase().contains(q)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.rules_pick_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                when {
+                    loading -> Text(
+                        text = stringResource(R.string.rules_pick_loading),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    filtered.isEmpty() -> Text(
+                        text = emptyText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    else -> LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(filtered, key = { "${it.phoneNumber}_${it.timestampMillis}_${it.title}" }) { item ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onPick(item) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ContactInitialsAvatar(
+                                        name = item.title,
+                                        phone = item.phoneNumber,
+                                        size = 40.dp
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = item.subtitle.ifBlank { item.phoneNumber },
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = JetBrainsMonoFontFamily
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.dialog_cancel))

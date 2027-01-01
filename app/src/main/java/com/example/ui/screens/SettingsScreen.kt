@@ -290,7 +290,7 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Версия 1.2 · Записи хранятся только на устройстве. На Android 10+ линия звонка обычно недоступна.",
+                                text = "Версия 1.3 · Записи хранятся только на устройстве. На Android 10+ линия звонка обычно недоступна.",
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

@@ -1,11 +1,9 @@
 package com.example.ui
 
 import android.Manifest
-import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
 import android.os.Build
-import android.provider.ContactsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,7 +58,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.local.RecordingEntity
 import com.example.data.model.CallDirection
-import com.example.data.model.RuleType
 import com.example.ui.screens.AutoModeScreen
 import com.example.ui.screens.RecordingPlayerSheet
 import com.example.ui.screens.RecordingsScreen
@@ -94,8 +91,6 @@ fun CallRecorderRoot(
 
     var currentTab by remember { mutableStateOf(AppDestination.RECORDINGS) }
     var activePlayerRecordingId by remember { mutableStateOf<Long?>(null) }
-    var pendingRuleTypeForPicker by remember { mutableStateOf(RuleType.WHITELIST) }
-    var pendingBlockedContactPick by remember { mutableStateOf(false) }
     var startRecordAfterPermission by remember { mutableStateOf(false) }
     var requestedStartupPermissions by remember { mutableStateOf(false) }
 
@@ -117,22 +112,6 @@ fun CallRecorderRoot(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         viewModel.refreshPermissions(context)
-    }
-
-    val contactPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                if (pendingBlockedContactPick) {
-                    viewModel.handlePickedBlockedContact(context, uri)
-                } else {
-                    viewModel.handlePickedContact(context, uri, pendingRuleTypeForPicker)
-                }
-            }
-        }
-        pendingBlockedContactPick = false
     }
 
     val screeningRoleLauncher = rememberLauncherForActivityResult(
@@ -214,23 +193,6 @@ fun CallRecorderRoot(
                 startRecordAfterPermission = true
                 singlePermLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
-        }
-    }
-
-    val openContactPicker: (RuleType) -> Unit = { ruleType ->
-        pendingBlockedContactPick = false
-        pendingRuleTypeForPicker = ruleType
-        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-        runCatching {
-            contactPickerLauncher.launch(intent)
-        }
-    }
-
-    val openBlockedContactPicker: () -> Unit = {
-        pendingBlockedContactPick = true
-        val intent = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
-        runCatching {
-            contactPickerLauncher.launch(intent)
         }
     }
 
@@ -321,8 +283,17 @@ fun CallRecorderRoot(
                         AppDestination.RULES -> RulesScreen(
                             state = state,
                             onSearchChange = viewModel::setRulesSearchQuery,
-                            onPickContact = openContactPicker,
-                            onPickBlockedContact = openBlockedContactPicker,
+                            onLoadContacts = { viewModel.loadContactChoices(context) },
+                            onLoadCalls = { viewModel.loadCallLogChoices(context) },
+                            onPickCaller = { item, forBlock, ruleType ->
+                                viewModel.addPickedCaller(item, forBlock, ruleType)
+                            },
+                            onRequestContactsPermission = {
+                                singlePermLauncher.launch(Manifest.permission.READ_CONTACTS)
+                            },
+                            onRequestCallLogPermission = {
+                                singlePermLauncher.launch(Manifest.permission.READ_CALL_LOG)
+                            },
                             onAddRule = viewModel::addOrUpdateRule,
                             onUpdateRule = viewModel::updateRule,
                             onToggleRule = viewModel::toggleRuleEnabled,
